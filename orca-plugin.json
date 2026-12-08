@@ -1,0 +1,48 @@
+{
+  "manifestVersion": 2,
+  "id": "codebuddy-usage",
+  "name": "CodeBuddy Usage",
+  "version": "0.1.0",
+  "description": "在 Orca 状态栏显示 CodeBuddy 剩余积分",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "statusBarItems": [
+      {
+        "id": "balance",
+        "text": "CB --",
+        "icon": "gauge",
+        "tooltip": "CodeBuddy 剩余积分",
+        "command": "codebuddy.refresh"
+      }
+    ],
+    "commands": [
+      {
+        "id": "codebuddy.refresh",
+        "title": "刷新 CodeBuddy 剩余积分"
+      }
+    ],
+    "settings": [
+      {
+        "key": "accessToken",
+        "type": "string",
+        "title": "Access Token",
+        "description": "自动读取失败时手动粘贴的 JWT"
+      },
+      {
+        "key": "apiBase",
+        "type": "string",
+        "title": "API 站点",
+        "description": "默认 https://www.workbuddy.cn；国际站填 https://www.workbuddy.ai"
+      }
+    ]
+  },
+  "capabilities": [
+    { "kind": "settings:own" },
+    { "kind": "secrets:own" }
+  ]
+}
