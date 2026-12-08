@@ -130,7 +130,7 @@ async function tokenFor(orca: OrcaWorkerApi): Promise<string | null> {
 }
 
 type BalanceResult =
-  | { ok: true; remain: number; total: number; lines: string[] }
+  | { ok: true; remain: number; total: number }
   | { ok: false; status: number }
 
 /** 调用计费接口，返回剩余积分合计与各套餐明细。 */
@@ -161,18 +161,14 @@ async function fetchBalance(token: string, apiBase: string): Promise<BalanceResu
   const accounts = json.data?.Response?.Data?.Accounts ?? []
   let remain = 0
   let total = 0
-  const lines: string[] = []
   for (const acc of accounts) {
     const accRemain = Number(acc.CycleCapacityRemainPrecise ?? acc.CapacityRemainPrecise ?? 0) || 0
     const accSize = Number(acc.CycleCapacitySizePrecise ?? acc.CapacitySizePrecise ?? 0) || 0
     remain += accRemain
     // 已用尽的套餐不占总量，否则分母虚高
     if (accRemain > 0) total += accSize
-    if (accRemain > 0 && lines.length < 4) {
-      lines.push(`${acc.PackageName ?? '套餐'} ${fmt(accRemain)}`)
-    }
   }
-  return { ok: true, remain, total, lines }
+  return { ok: true, remain, total }
 }
 
 function fmt(n: number): string {
@@ -180,10 +176,10 @@ function fmt(n: number): string {
 }
 
 export default function activate(orca: OrcaWorkerApi): void {
-  const show = (text: string, tooltip: string, tone: 'success' | 'danger' | 'warning' | 'neutral') =>
+  // 不设 tooltip；正常值用 neutral 跟随主题，只有异常态才上色
+  const show = (text: string, tone: 'neutral' | 'warning' | 'danger') =>
     orca.host
-      // Orca 限制 tooltip 最多 256 字
-      .call('statusBar.update', { id: 'balance', text, tooltip: tooltip.slice(0, 256), tone })
+      .call('statusBar.update', { id: 'balance', text, tone })
       .catch((e: Error) => orca.log(`状态栏更新失败: ${e.message}`))
 
   async function refresh(): Promise<void> {
@@ -191,7 +187,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       const apiBase = String((await orca.settings.get('apiBase')) || DEFAULT_API_BASE).replace(/\/$/, '')
       const token = await tokenFor(orca)
       if (!token) {
-        await show('CB 未登录', '未找到 CodeBuddy 登录态：在 VS Code 的 CodeBuddy 扩展里登录，或在插件设置里粘贴 accessToken', 'neutral')
+        await show('CB 未登录', 'neutral')
         return
       }
       let result = await fetchBalance(token, apiBase)
@@ -199,23 +195,20 @@ export default function activate(orca: OrcaWorkerApi): void {
         await orca.secrets.delete(TOKEN_CACHE)
         const fresh = await tokenFor(orca)
         if (!fresh || fresh === token) {
-          await show('CB 登录已过期', 'CodeBuddy 登录态失效：在 VS Code 里重新登录后点这里刷新', 'danger')
+          await show('CB 登录已过期', 'danger')
           return
         }
         result = await fetchBalance(fresh, apiBase)
       }
       if (!result.ok) {
-        await show('CB 拉取失败', `计费接口返回 ${result.status}，点这里重试`, 'warning')
+        await show('CB 拉取失败', 'warning')
         return
       }
-      const used = result.total > 0 ? Math.round((1 - result.remain / result.total) * 1000) / 10 : 0
-      const head = `剩余 ${fmt(result.remain)}` + (result.total > 0 ? ` · 已用 ${used}%` : '')
-      // Orca 的 tooltip 不认换行，用 · 分隔，靠 240px 宽度自然折行
-      await show(`⚡ ${fmt(result.remain)}`, [head, ...result.lines].join(' · '), result.remain > 0 ? 'success' : 'danger')
+      await show(`⚡ ${fmt(result.remain)}`, result.remain > 0 ? 'neutral' : 'danger')
       orca.log(`已更新：剩余 ${fmt(result.remain)}`)
     } catch (e) {
       orca.log(`刷新失败: ${(e as Error).message}`)
-      await show('CB 拉取失败', (e as Error).message, 'neutral')
+      await show('CB 拉取失败', 'warning')
     }
   }
 
