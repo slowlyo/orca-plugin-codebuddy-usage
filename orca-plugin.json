@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "codebuddy-usage",
   "name": "CodeBuddy Usage",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "在 Orca 状态栏显示 CodeBuddy 剩余积分",
   "engines": {
     "orca": ">=1.4.248"
@@ -42,7 +42,13 @@
     ]
   },
   "capabilities": [
-    { "kind": "settings:own" },
-    { "kind": "secrets:own" }
-  ]
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "secrets:own"
+    }
+  ],
+  "publisher": "slowlyo",
+  "license": "MIT"
 }
