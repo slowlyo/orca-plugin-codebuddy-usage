@@ -169,8 +169,7 @@ async function fetchBalance(token: string, apiBase: string): Promise<BalanceResu
     // 已用尽的套餐不占总量，否则分母虚高
     if (accRemain > 0) total += accSize
     if (accRemain > 0 && lines.length < 4) {
-      const end = acc.CycleEndTime ? ` · 至 ${acc.CycleEndTime}` : ''
-      lines.push(`${acc.PackageName ?? '套餐'} ${fmt(accRemain)}${end}`)
+      lines.push(`${acc.PackageName ?? '套餐'} ${fmt(accRemain)}`)
     }
   }
   return { ok: true, remain, total, lines }
@@ -210,8 +209,9 @@ export default function activate(orca: OrcaWorkerApi): void {
         return
       }
       const used = result.total > 0 ? Math.round((1 - result.remain / result.total) * 1000) / 10 : 0
-      const head = `剩余 ${fmt(result.remain)}` + (result.total > 0 ? `（已用 ${used}%）` : '')
-      await show(`⚡ ${fmt(result.remain)}`, [head, ...result.lines].join('\n'), result.remain > 0 ? 'success' : 'danger')
+      const head = `剩余 ${fmt(result.remain)}` + (result.total > 0 ? ` · 已用 ${used}%` : '')
+      // Orca 的 tooltip 不认换行，用 · 分隔，靠 240px 宽度自然折行
+      await show(`⚡ ${fmt(result.remain)}`, [head, ...result.lines].join(' · '), result.remain > 0 ? 'success' : 'danger')
       orca.log(`已更新：剩余 ${fmt(result.remain)}`)
     } catch (e) {
       orca.log(`刷新失败: ${(e as Error).message}`)
