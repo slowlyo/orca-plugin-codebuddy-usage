@@ -204,7 +204,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         await show('CB 拉取失败', 'warning')
         return
       }
-      await show(`⚡ ${fmt(result.remain)}`, result.remain > 0 ? 'neutral' : 'danger')
+      await show(fmt(result.remain), result.remain > 0 ? 'neutral' : 'danger')
       orca.log(`已更新：剩余 ${fmt(result.remain)}`)
     } catch (e) {
       orca.log(`刷新失败: ${(e as Error).message}`)
