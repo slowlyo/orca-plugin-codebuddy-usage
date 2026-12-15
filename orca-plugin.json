@@ -1,9 +1,9 @@
 {
   "manifestVersion": 2,
   "id": "codebuddy-usage",
-  "name": "CodeBuddy Usage",
-  "version": "0.1.4",
-  "description": "在 Orca 状态栏显示 CodeBuddy 剩余积分",
+  "name": "CodeBuddy Usage (Unofficial)",
+  "version": "0.2.0",
+  "description": "非官方插件，与 CodeBuddy 及其关联方无任何关联。在 Orca 状态栏显示 CodeBuddy 剩余积分。",
   "engines": {
     "orca": ">=1.4.248"
   },
@@ -23,20 +23,35 @@
       {
         "id": "codebuddy.refresh",
         "title": "刷新 CodeBuddy 剩余积分"
+      },
+      {
+        "id": "codebuddy.saveToken",
+        "title": "保存 CodeBuddy Token（从剪贴板）"
+      },
+      {
+        "id": "codebuddy.clearToken",
+        "title": "清除 CodeBuddy Token"
+      },
+      {
+        "id": "codebuddy.importLocal",
+        "title": "从本机 CodeBuddy IDE 导入 Token（可选，macOS）"
       }
     ],
     "settings": [
       {
-        "key": "accessToken",
-        "type": "string",
-        "title": "Access Token",
-        "description": "自动读取失败时手动粘贴的 JWT"
-      },
-      {
         "key": "apiBase",
         "type": "string",
         "title": "API 站点",
-        "description": "默认 https://www.workbuddy.cn；国际站填 https://www.workbuddy.ai"
+        "description": "只允许 CodeBuddy 官方用量接口的 HTTPS 源；Token 只会发送到所选站点。",
+        "default": "https://www.workbuddy.cn",
+        "enum": [
+          "https://www.workbuddy.cn",
+          "https://www.workbuddy.ai"
+        ],
+        "enumLabels": [
+          "国内站 https://www.workbuddy.cn",
+          "国际站 https://www.workbuddy.ai"
+        ]
       }
     ]
   },
