@@ -1,15 +1,18 @@
-# CodeBuddy Usage
+# CodeBuddy Usage (Unofficial)
 
-在 Orca 状态栏显示 CodeBuddy 剩余积分的插件。
+> **非官方 / Unofficial：** 本插件由社区维护，与 CodeBuddy、腾讯云及其关联方没有任何关联，也未获得其认可或授权。“CodeBuddy”仅用于说明插件兼容的产品。
 
-插件会读取本机 VS Code 系 IDE 中 CodeBuddy 扩展的登录态，调用 CodeBuddy 官网的用量接口，把剩余积分合计写到 Orca 状态栏，并每隔 30 分钟自动刷新。
+在 Orca 状态栏显示 CodeBuddy 剩余积分的非官方插件。
+
+插件通过用户显式保存的 CodeBuddy Token，调用 CodeBuddy 官方站点的用量接口，把剩余积分合计写到 Orca 状态栏，并每隔 30 分钟自动刷新。插件不会在启动时自动读取其他 IDE 的钥匙串或数据库。
 
 ## 功能
 
 - 在 Orca 状态栏显示 CodeBuddy 剩余积分，默认每 30 分钟刷新一次，插件启动时立即刷新一次。
 - 点击状态栏项，或在命令面板运行 **刷新 CodeBuddy 剩余积分**，可立即刷新。
-- 自动从本机 IDE 的 `state.vscdb` 读取并解密 CodeBuddy 登录 token；读取失败时可在设置里手动粘贴 JWT。
-- 支持国内站（默认）与国际站 API。
+- Token 保存在 Orca 插件自己的加密 secrets 中，不再保存在明文设置里；通过命令保存或清除 Token。
+- 可选的显式导入命令：在 macOS 上由用户主动触发，才读取本机 CodeBuddy 扩展登录态；默认不执行。
+- API 站点只允许官方 HTTPS 源：国内站 `https://www.workbuddy.cn`（默认）与国际站 `https://www.workbuddy.ai`。
 - 剩余积分为 0 时状态栏以危险色提示。
 
 ### 状态栏状态
@@ -18,17 +21,35 @@
 | --- | --- |
 | 仪表盘图标 + `CB --` | 插件初始文本，尚未完成首次刷新 |
 | 数字（如 `1614.09`） | 剩余积分合计，保留两位小数；大于 0 用主题色，等于 0 用危险色 |
-| `CB 未登录` | 没有手动 token，缓存不可用，且未在本机 IDE 中找到有效登录态 |
-| `CB 登录已过期` | cached/本地 token 请求返回 401，且重新读取后仍不可用 |
+| `CB 未登录` | `orca.secrets` 中没有保存 Token |
+| `CB 登录已过期` | 保存的 Token 请求返回 HTTP 401，需要重新获取并保存 Token |
+| `CB 站点无效` | `apiBase` 不在允许的 HTTPS 站点列表内，插件拒绝发送 Token |
 | `CB 拉取失败` | 请求失败、非 2xx 响应或发生异常，详情见插件日志 |
+
+## 隐私与凭据处理
+
+- **Token 存储**：Token 只保存在 Orca 为该插件管理的加密 secrets 文件中（能力 `secrets:own`），键名为 `codebuddy.token`。`orca-plugin.json` 不再声明明文 Token 设置。
+- **Token 发送范围**：只有请求被允许的 API 站点时才会发送 `Authorization: Bearer <token>`。目标地址固定为：
+  - 国内站（默认）：`https://www.workbuddy.cn/billing/meter/get-user-resource`
+  - 国际站：`https://www.workbuddy.ai/billing/meter/get-user-resource`
+- **站点校验**：`apiBase` 在清单中是枚举设置，仅允许上面两个 HTTPS 源；插件在发请求前还会校验协议、主机、端口和路径，不接受明文 HTTP、其他主机、内嵌凭据、非默认端口或子路径。
+- **不会自动读取本机 IDE 数据**：插件启动和定时刷新只读取 Orca secrets 与当前设置，不会读取 macOS Keychain 或任何 `state.vscdb`。
+- **可选的本机导入**：只有用户显式运行 **从本机 CodeBuddy IDE 导入 Token（可选，macOS）** 命令时，插件才会：
+  1. 扫描受支持 IDE 的 `~/Library/Application Support/<IDE>/User/globalStorage/state.vscdb`（受支持列表：`Code`、`Code - Insiders`、`CodeBuddy`、`CodeBuddy CN`、`Trae`、`Trae CN`、`Cursor`、`Kiro`、`Qoder`）。
+  2. 用 `sqlite3` 只查询 `secret://{"extensionId":"tencent-cloud.coding-copilot","key":...}` 这一 CodeBuddy 扩展精确键前缀下的已知完整键名，不使用 `%new.accessToken%` 通配符。
+  3. 只有在查到 CodeBuddy 精确键记录时，才通过 `security find-generic-password` 读取对应 IDE 的 Safe Storage 密钥来解密该条密文，并可能触发 macOS 钥匙串授权框。
+  4. 把解出的有效 Token 写入 Orca secrets 的 `codebuddy.token`，之后不再访问本机 IDE 数据。
+- **不记录敏感内容**：插件日志只记录刷新结果、Token 来源（如 `orca.secrets`、`CodeBuddy`）和错误状态，不输出 Token 明文。
+- 插件不发送遥测、分析数据或上述以外的网络请求。
+
+> 安全提示：本插件调用的是 CodeBuddy 网页端使用的用量接口，不是公开 API；该接口或 Token 格式可能随 CodeBuddy 更新而变化。请只在你信任的环境中使用，并自行评估账号风险。
 
 ## 环境要求
 
-- Orca `>= 1.4.248`（见 `orca-plugin.json` 的 `engines.orca`）。
-- 自动读取登录态仅支持 macOS：插件通过 `sqlite3` 读取 `~/Library/Application Support/<IDE>/User/globalStorage/state.vscdb`，通过 `security` 从系统钥匙串取出 Safe Storage 密钥解密 token。
-- 本机至少有一个已登录 CodeBuddy 扩展的受支持 IDE：`Code`、`Code - Insiders`、`CodeBuddy`、`CodeBuddy CN`、`Trae`、`Trae CN`、`Cursor`、`Kiro`、`Qoder`。
-- 非 macOS 或不想自动读取时，可在插件设置中手动填写 `Access Token`（代码层面手动 token 不依赖 macOS，但自动读取仅在 macOS 生效）。
-- 需要能访问对应 API 站点：国内站 `https://www.workbuddy.cn`，国际站 `https://www.workbuddy.ai`。
+- Orca `>=1.4.248`（见 `orca-plugin.json` 的 `engines.orca`）。
+- 需要能访问所选 API 站点：国内站 `https://www.workbuddy.cn`，国际站 `https://www.workbuddy.ai`。
+- 需要一个 CodeBuddy Token（JWT）用于显式保存到 Orca secrets。保存 Token 本身不依赖 macOS；可选的本机 IDE 导入仅支持 macOS。
+- 从剪贴板读取 Token 需要系统剪贴板工具：macOS 使用 `pbpaste`，Windows 使用 PowerShell `Get-Clipboard`，Linux 使用 `wl-paste`、`xclip` 或 `xsel` 之一。
 
 ## 安装
 
@@ -45,7 +66,7 @@
 orca plugin install slowlyo/orca-plugin-codebuddy-usage
 
 # 指定版本
-orca plugin install slowlyo/orca-plugin-codebuddy-usage@v0.1.4
+orca plugin install slowlyo/orca-plugin-codebuddy-usage@v0.2.0
 
 # 带上首次输出里的指纹重跑，完成安装并启用
 orca plugin install slowlyo/orca-plugin-codebuddy-usage --approve ap1-xxxxxxxx
@@ -61,9 +82,9 @@ orca plugin install https://github.com/slowlyo/orca-plugin-codebuddy-usage.git -
 
 1. 打开 **Settings → Plugins**；如果插件系统关闭，先选择 **Turn on plugins**。
 2. 选择 **Add plugin → From a Git URL…**。
-3. 填入仓库地址 `https://github.com/slowlyo/orca-plugin-codebuddy-usage`，或带标签的地址 `https://github.com/slowlyo/orca-plugin-codebuddy-usage#v0.1.4`。只填仓库地址时，Orca 会选择最新版本标签（当前为 `v0.1.4`），没有版本标签时回退到默认分支。
+3. 填入仓库地址 `https://github.com/slowlyo/orca-plugin-codebuddy-usage`，或带标签的地址 `https://github.com/slowlyo/orca-plugin-codebuddy-usage#v0.2.0`。只填仓库地址时，Orca 会选择最新版本标签（当前为 `v0.2.0`），没有版本标签时回退到默认分支。
 4. 选择 **Continue**，确认解析出的版本和 commit，再选择 **Install** 并批准访问提示。
-5. 在 **Installed** 中确认 **CodeBuddy Usage** 的开关已打开。
+5. 在 **Installed** 中确认 **CodeBuddy Usage (Unofficial)** 的开关已打开。
 
 Git 安装由 Orca 主机的 Git 凭据负责拉取（如 credential helper、`gh auth setup-git`、osxkeychain 或 SSH agent），命令不会交互式询问密码。
 
@@ -104,34 +125,42 @@ orca plugin install slowlyo.codebuddy-usage --catalog official
 orca plugin install slowlyo.codebuddy-usage --catalog https://github.com/<owner>/<catalog-repo>.git
 ```
 
-界面中则在 **Settings → Plugins** 的目录卡片里搜索并打开 **CodeBuddy Usage**，核对发布者和权限后选择 **Install**。要添加自定义目录，打开 **Settings → Plugins**，点击 **Add plugin** 旁边的 **⋯ → Catalog sources…**，填入目录仓库的 Git URL 和 ref（通常为 `main`），添加到 **Sources** 后刷新目录即可筛选和安装。命令行对应 `orca plugin catalog add <owner/repo|git-url> --ref main`（同样需要 `--approve <fingerprint>`）。
+界面中则在 **Settings → Plugins** 的目录卡片里搜索并打开 **CodeBuddy Usage (Unofficial)**，核对发布者和权限后选择 **Install**。要添加自定义目录，打开 **Settings → Plugins**，点击 **Add plugin** 旁边的 **⋯ → Catalog sources…**，填入目录仓库的 Git URL 和 ref（通常为 `main`），添加到 **Sources** 后刷新目录即可筛选和安装。命令行对应 `orca plugin catalog add <owner/repo|git-url> --ref main`（同样需要 `--approve <fingerprint>`）。
 
 ### 启用、更新与卸载
 
-- 启用/停用：**Settings → Plugins → Installed** 中打开或关闭 **CodeBuddy Usage** 的开关。命令行可用 `orca plugin enable slowlyo.codebuddy-usage`；停用的代码类插件重新启用时同样需要 `--approve <fingerprint>`。
+- 启用/停用：**Settings → Plugins → Installed** 中打开或关闭 **CodeBuddy Usage (Unofficial)** 的开关。命令行可用 `orca plugin enable slowlyo.codebuddy-usage`；停用的代码类插件重新启用时同样需要 `--approve <fingerprint>`。
 - 更新：**Settings → Plugins → Updates**，或执行 `orca plugin update slowlyo.codebuddy-usage`。Git 安装若使用版本标签，会更新到最新标签；若请求了更多权限，会先要求重新批准。界面里的 **Update plugins automatically** 默认开启，可关闭以逐个审查更新。
 - 卸载：**Installed → 插件卡片的 ⋯ → Remove…**，或执行 `orca plugin uninstall slowlyo.codebuddy-usage`（无需批准）。
 
-## 配置
+## 配置与命令
 
-在 **Settings → Plugins** 中打开 **CodeBuddy Usage**，插件有两个设置项（由 `contributes.settings` 声明，保存在插件自己的设置中）：
+### 设置项
+
+在 **Settings → Plugins** 中打开 **CodeBuddy Usage (Unofficial)**，插件只有一个设置项（由 `contributes.settings` 声明，保存在插件自己的设置中）：
 
 | 设置项 | 键名 | 类型 | 说明 |
 | --- | --- | --- | --- |
-| Access Token | `accessToken` | string | 可选。自动读取失败时手动粘贴的 JWT。只要填写非空值就优先于缓存和自动读取。 |
-| API 站点 | `apiBase` | string | 可选。默认 `https://www.workbuddy.cn`；国际站填 `https://www.workbuddy.ai`。末尾的 `/` 会被去掉。 |
+| API 站点 | `apiBase` | string（枚举） | 可选。默认 `https://www.workbuddy.cn`；国际站选 `https://www.workbuddy.ai`。仅允许这两个 HTTPS 源，设置为其他值会被拒绝且不会发送 Token。 |
 
-### 凭据读取与缓存
+> 旧版本的明文 `accessToken` 设置已移除。升级后请在 CodeBuddy 中获取 JWT，复制到剪贴板后运行 **保存 CodeBuddy Token（从剪贴板）** 命令。
 
-token 按以下顺序获取：
+### 命令
 
-1. 设置项 `accessToken` 非空时直接使用。
-2. 插件自己的加密 secrets 中的缓存 `codebuddy.token`，若 JWT 过期时间距今超过 24 小时（或无法解析过期时间）则使用缓存。
-3. 扫描上面列出的 IDE 目录，按 `state.vscdb` 最近修改时间排序，通过 `sqlite3` 执行查询读取键名包含 `new.accessToken` 的行，再用系统钥匙串中 `<IDE> Safe Storage` / `<IDE> Key` 的 Safe Storage 密钥解密 `v10` 密文，解出 `accessToken` / `access_token` JWT。找到有效 token 后写入加密 secrets 缓存 `codebuddy.token`。
+| 命令 | 标题 | 说明 |
+| --- | --- | --- |
+| `codebuddy.refresh` | 刷新 CodeBuddy 剩余积分 | 立即读取已保存 Token 并刷新状态栏。 |
+| `codebuddy.saveToken` | 保存 CodeBuddy Token（从剪贴板） | 读取系统剪贴板中的 JWT（会去掉首尾空白、包裹引号和可选 `Bearer ` 前缀），校验格式后写入 Orca secrets 的 `codebuddy.token` 并刷新。命令也可接受字符串参数或 `{ "token": "..." }` 作为显式输入。 |
+| `codebuddy.clearToken` | 清除 CodeBuddy Token | 删除 Orca secrets 中的 `codebuddy.token`，状态栏回到 `CB 未登录`。 |
+| `codebuddy.importLocal` | 从本机 CodeBuddy IDE 导入 Token（可选，macOS） | 仅用户显式运行时，按上文“可选的本机导入”说明扫描并导入，然后写入 Orca secrets。非 macOS 上不执行任何扫描。 |
 
-首次自动读取时 macOS 可能弹出钥匙串授权框，需要允许插件使用的 `security` 命令访问对应 IDE 的 Safe Storage 条目。请求返回 401 时插件会删除 `codebuddy.token` 缓存并重新读取一次；若仍相同或读不到新 token，状态栏显示 `CB 登录已过期`。
+### Token 获取与刷新流程
 
-插件只会把 token 作为 `Authorization: Bearer <token>` 发送到所配置的 API 站点（`<apiBase>/billing/meter/get-user-resource`），不向其他地址发送凭据。
+1. 插件只从 Orca secrets 的 `codebuddy.token` 读取 Token。
+2. 没有 Token 时状态栏显示 `CB 未登录`，不发起网络请求。
+3. 有 Token 时 POST 到所选站点 `/billing/meter/get-user-resource`，请求头携带 `Authorization: Bearer <token>`。
+4. 返回 HTTP 401 时显示 `CB 登录已过期`，不会删除用户保存的 Token；重新获取 Token 后运行保存命令或刷新即可。
+5. 其他失败显示 `CB 拉取失败`，详情见 `orca plugin logs slowlyo.codebuddy-usage`。
 
 ## 验证是否生效
 
@@ -141,21 +170,22 @@ token 按以下顺序获取：
 
    ```sh
    orca plugin list
-   # 应包含：slowlyo.codebuddy-usage 0.1.4  running  trusted-worker
+   # 应包含：slowlyo.codebuddy-usage 0.2.0  running  trusted-worker
    ```
 
-4. 查看插件日志（会输出 token 来源、刷新结果或错误）：
+4. 查看插件日志（会输出 Token 来源、刷新结果或错误）：
 
    ```sh
    orca plugin logs slowlyo.codebuddy-usage
    # 例如：info 已更新：剩余 1614.09
-   #       info CodeBuddy token 来自 CodeBuddy
+   #       info 已保存 CodeBuddy Token 到 orca.secrets
    ```
 
 常见问题：
 
-- **显示 `CB 未登录`**：确认本机受支持的 IDE 里已登录 CodeBuddy 扩展，或手动填写 `Access Token`；确认已允许钥匙串访问；确认运行 Orca 的系统用户与 IDE 是同一个用户。非 macOS 无法自动读取，请手动填写 token。
-- **显示 `CB 登录已过期`**：在 CodeBuddy 扩展中重新登录，或在设置中粘贴新的 JWT，然后点击状态栏刷新。
+- **显示 `CB 未登录`**：先运行 **保存 CodeBuddy Token（从剪贴板）**，确保剪贴板里是有效的 CodeBuddy JWT；macOS 也可以显式运行 **从本机 CodeBuddy IDE 导入 Token（可选，macOS）** 并允许钥匙串授权。
+- **显示 `CB 登录已过期`**：在 CodeBuddy 中重新登录获取新的 JWT，再运行保存 Token 命令或可选导入命令，然后刷新。
+- **显示 `CB 站点无效`**：在设置中选择 `https://www.workbuddy.cn` 或 `https://www.workbuddy.ai`，不要填写其他地址、带路径的 URL 或 HTTP 地址。
 - **显示 `CB 拉取失败`**：检查网络和 `API 站点` 是否选对（国内站 `https://www.workbuddy.cn`，国际站 `https://www.workbuddy.ai`），并查看 `orca plugin logs slowlyo.codebuddy-usage` 里的具体错误。
 - **一直是 `CB --`**：确认插件已批准并启用、Orca 版本不低于 `1.4.248`，以及插件系统已开启；可尝试 `orca plugin restart slowlyo.codebuddy-usage` 后查看日志。
 
@@ -167,8 +197,9 @@ token 按以下顺序获取：
 
 ```text
 orca-plugin.json    插件清单（v2 格式），声明入口、状态栏项、命令、设置和权限
-src/worker.ts       worker 源码：读取 token、请求用量接口、更新状态栏
+src/worker.ts       worker 源码：管理 secrets 中的 Token、请求用量接口、更新状态栏
 tsconfig.json       继承 .orca/types/tsconfig.json，仅用于类型检查
+README.md           功能、隐私、安装与开发说明
 LICENSE             MIT
 ```
 
@@ -207,7 +238,7 @@ orca plugin restart slowlyo.codebuddy-usage
 orca plugin dev unload .
 ```
 
-界面中等价的开发方式是在 **Settings → Plugins → ⋯ → Development folders…** 中添加本目录；开发目录会覆盖同 key 的已安装插件，并在文件变化时自动重载。发布新版本时同步更新 `orca-plugin.json` 的 `version`，提交后打对应的 `vX.Y.Z` 标签（当前最新为 `v0.1.4`），这样 `orca plugin install slowlyo/orca-plugin-codebuddy-usage` 会默认安装最新标签。
+界面中等价的开发方式是在 **Settings → Plugins → ⋯ → Development folders…** 中添加本目录；开发目录会覆盖同 key 的已安装插件，并在文件变化时自动重载。发布新版本时同步更新 `orca-plugin.json` 的 `version`，提交后打对应的 `vX.Y.Z` 标签（当前最新为 `v0.1.4`，本版本发布需打 `v0.2.0` 标签），这样 `orca plugin install slowlyo/orca-plugin-codebuddy-usage` 会默认安装最新标签。
 
 ## 许可证
 
